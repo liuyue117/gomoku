@@ -25,15 +25,22 @@ public class ChessImpl implements IChess {
 	
 	boolean white = false;
 	boolean black = false;
-	public boolean add(int x, int y, int type) {
+	public synchronized boolean add(int x, int y, int type) {
+		System.out.println("ChessImpl.add调用 - x:" + x + ", y:" + y + ", type:" + type);
+		
+		if (x < 0 || x >= 15 || y < 0 || y >= 15) {
+			System.out.println("ChessImpl.add失败 - 坐标超出范围");
+			return false;
+		}
+		
 		if (chess[x][y] != 0) {
-			System.out.println("这个位置已经放过棋子了");
+			System.out.println("ChessImpl.add失败 - 位置(" + x + "," + y + ")已经有棋子，当前值:" + chess[x][y]);
 			return false;
 		} else {
 			if (type == 1)
-				System.out.println("在" + x + "," + y + "处下了一个白棋");
+				System.out.println("ChessImpl.add成功 - 在(" + x + "," + y + ")处下了一个白棋");
 			else {
-				System.out.println("在" + x + "," + y + "处下了一个黑棋");
+				System.out.println("ChessImpl.add成功 - 在(" + x + "," + y + ")处下了一个黑棋");
 			}
 			// 白棋為1，黑棋為2；
 			// chessx[1]chessy[1]紀録上次白棋下子位置
@@ -41,8 +48,7 @@ public class ChessImpl implements IChess {
 			chess[0][type+14] = x;
 			chess[1][type+14] = y;
 			chess[x][y] = type;
-			chess[2][15]=type;
-
+			chess[2][15] = type;
 		}
 		return true;
 	}
