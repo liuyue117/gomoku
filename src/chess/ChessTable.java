@@ -54,8 +54,15 @@ public class ChessTable extends JPanel {
   public static IChess getChessimpl() {
     return chessimpl;
   }
-  public void setMark(int x,int y){
-    mark[x][y]=1;
+  public void setMark(int x, int y) {
+    // 清除所有之前的标记
+    for (int i = 0; i < 15; i++) {
+      for (int j = 0; j < 15; j++) {
+        mark[i][j] = 0;
+      }
+    }
+    // 只标记最新的棋子
+    mark[x][y] = 1;
   }
 
   /*
@@ -137,8 +144,22 @@ public class ChessTable extends JPanel {
    */
   public class MouseHandler extends MouseAdapter {
     public void mousePressed(MouseEvent event) {
+      // 立即检查是否可以落子，避免后续复杂计算
+      if (model == 0 && !room.isCanplay()) {
+        audioStopPlayer.run();
+        return;
+      }
+      if (model == 1 && lock) {
+        audioStopPlayer.run();
+        return;
+      }
 
       synchronized (chessTable) {
+        // 再次检查落子权限，防止多线程或事件队列导致的问题
+        if ((model == 0 && !room.isCanplay()) || (model == 1 && lock)) {
+          return;
+        }
+
         int x = event.getX();
         int y = event.getY();
 
@@ -147,60 +168,54 @@ public class ChessTable extends JPanel {
           humanY = (y - 21) / 34;
           if (model == 1) {// 人机
             if (paintItem(humanX, humanY)) {
-              room.backGame=true;
+              room.backGame = true;
               Moves++;
-              System.out.println("黑棋在这" + humanX + "," + humanY);
-              System.out.println("is here!");
-              mark[humanX][humanY] = 1;
+              setMark(humanX, humanY);
               lock = true;
               repaint();
               audioPlayer.run();
-              if(Moves==225)
+              if (Moves == 225)
                 room.pingju();
-              else if(chessimpl.compare(humanX,humanY,2)){
+              else if (chessimpl.compare(humanX, humanY, 2)) {
                 room.win();
-              }else
-              chessTable.notifyAll();
+              } else
+                chessTable.notifyAll();
             } else {
               audioStopPlayer.run();
             }
-          } else {
-
-            if(room.isCanplay()) {
+          } else {// 网络对战
+            if (room.isCanplay()) {
               if (paintItem(humanX, humanY)) {
-                room.backGame=true;
+                room.backGame = true;
                 Moves++;
                 if (Moves == 225)
                   room.pingju();
-                room.setCanplay(false);
-                System.out.println("kjdhasjdakdhads+==========" + ChessImpl.chess[0][0]);
+                room.setCanplay(false); // 立即设置为不可落子
                 ClientMovePieces msg = new ClientMovePieces(
                     room.getRid(), room.isleft, ChessImpl.chess, false, humanX, humanY);
                 MyClient.getMyClient().sendMsg(msg);
-                room.getChessPanel().setMark(humanX, humanY);
-                room.repaint();
+                setMark(humanX, humanY);
+                repaint();
                 audioPlayer.run();
-                if(room.isleft) {
-                  if (chessimpl.compare(humanX, humanY, 2)) {//黑棋赢了，发送游戏结束报文
+                if (room.isleft) {
+                  if (chessimpl.compare(humanX, humanY, 2)) {
                     ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
                     MyClient.getMyClient().sendMsg(msg1);
                   }
-                }else{
-                  if (chessimpl.compare(humanX, humanY, 1)) {//白棋赢了
+                } else {
+                  if (chessimpl.compare(humanX, humanY, 1)) {
                     ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
                     MyClient.getMyClient().sendMsg(msg1);
                   }
                 }
-              }
-              else
+              } else {
                 audioStopPlayer.run();
+              }
             }
-
           }
         } else {
           System.out.println("请将棋子放进棋盘内");
         }
-        System.out.println("x:" + x + "y:" + y);
       }
     }
   }
@@ -246,15 +261,10 @@ public class ChessTable extends JPanel {
   public void paintComponent(Graphics g) {
     g.drawImage(new ImageIcon("resource/imag/pan.png").getImage(), -8, -8,
         565, 565, this);
-    // }
     Graphics2D g2 = (Graphics2D) g;
     g2.setColor(Color.black);
     char ch = 'A';
     g.setFont(new Font("宋体", Font.BOLD, 12));
-
-		/*
-		 * 功能：加载单元格间距
-		 */
 
     for (int i = 0, WIDTH = 35; i < draw.length; i++, WIDTH += 34) {
       draw[i] = WIDTH;
@@ -298,22 +308,15 @@ public class ChessTable extends JPanel {
               (float) ellipse.getMinY() - 1, Color.white,
               (float) ellipse.getCenterX() - 1,
               (float) ellipse.getCenterY() - 1, Color.black);
-          // 黑子
-          // System.out.println("m=" + m + "n=" + n);
+
           if (ChessImpl.chess[i][j] == 2) {
-            // System.out.println("棋桌在"+m+","+n+"处画了一个黑子");
             g2.setPaint(gp2);
             g2.fill(ellipse);
             g2.setPaint(gp4);
-
-          } else if (ChessImpl.chess[i][j] == 1) {// 白子
-            // System.out.println("棋桌在"+m+","+n+"处画了一个白子");
+          } else if (ChessImpl.chess[i][j] == 1) {
             g2.setPaint(gp1);
             g2.fill(ellipse);
             g2.setPaint(gp3);
-
-          } else {
-            System.out.println("定位不准确，未获得棋子颜色");
           }
           g2.setComposite(AlphaComposite.getInstance(
               AlphaComposite.SRC_OVER, 1));
@@ -322,7 +325,6 @@ public class ChessTable extends JPanel {
             g2.setColor(Color.red);
             g2.drawLine(m - 3, n, m + 3, n);
             g2.drawLine(m, n - 3, m, n + 3);
-            mark[i][j] = 0;
           }
         }
       }
