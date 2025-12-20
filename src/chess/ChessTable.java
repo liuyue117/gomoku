@@ -98,33 +98,73 @@ public class ChessTable extends JPanel {
    * 功能: 机器人下棋 作者: 黄欢欢 时间: 2016-09-28
    */
   public synchronized void robotChess() {
-    System.out.println("机器线程开启");
+    System.out.println("=== 机器人线程启动 ===" + new java.util.Date());
+    System.out.println("线程ID: " + Thread.currentThread().getId() + ", 线程名称: " + Thread.currentThread().getName());
+    
     synchronized (chessTable) {
       while (true) {
-        if (!lock) {
-          try {
-            wait();
-          } catch (Exception e) {
-            e.printStackTrace();
+        try {
+          System.out.println("机器人线程循环 - lock状态: " + lock);
+          
+          if (!lock) {
+            System.out.println("机器人线程等待中...");
+            try {
+              wait();
+              System.out.println("机器人线程被唤醒");
+            } catch (InterruptedException e) {
+              System.err.println("机器人线程等待被中断:");
+              e.printStackTrace();
+              Thread.currentThread().interrupt();
+            }
+          } else {
+            System.out.println("机器人开始思考...");
+            try {
+              Thread.sleep(700);
+              System.out.println("机器人思考完成，准备落子");
+            } catch (InterruptedException e) {
+              System.err.println("机器人思考被中断:");
+              e.printStackTrace();
+              Thread.currentThread().interrupt();
+            }
+            
+            int[] XY = chessimpl.ComTurn(humanX, humanY);
+            System.out.println("机器人计算落子位置: (" + XY[0] + ", " + XY[1] + ")");
+            
+            mark[XY[0]][XY[1]] = 1;
+            repaint();
+            Moves++;
+            System.out.println("机器人落子成功，步数: " + Moves);
+            
+            lock = false;
+            System.out.println("机器人设置锁定状态为 false");
+            
+            audioPlayer.run();
+            
+            if(Moves == 225) {
+              System.out.println("机器人: 平局");
+              room.pingju();
+            } else if(chessimpl.compare(XY[0], XY[1], 1)) {
+              System.out.println("机器人: AI获胜");
+              room.deafeat();
+            } else {
+              System.out.println("机器人: 通知人类玩家可以落子");
+              chessTable.notifyAll();
+            }
           }
-        } else {
-          try {
-            Thread.sleep(700);
-          } catch (Exception e) {
-            e.printStackTrace();
-          }
-          int[] XY = chessimpl.ComTurn(humanX, humanY);
-          mark[XY[0]][XY[1]] = 1;
-          repaint();
-          Moves++;
-          lock = false;
-          audioPlayer.run();
-          if(Moves==225)
-            room.pingju();
-          else if(chessimpl.compare(XY[0],XY[1],1)){
-            room.deafeat();
-          }else
-          chessTable.notifyAll();
+        } catch (Exception e) {
+          System.err.println("=== 机器人线程异常! ===");
+          System.err.println("异常时间: " + new java.util.Date());
+          System.err.println("异常类型: " + e.getClass().getName());
+          System.err.println("异常信息: " + e.getMessage());
+          System.err.println("异常堆栈:");
+          e.printStackTrace();
+        } catch (Error error) {
+          System.err.println("=== 机器人线程严重错误! ===");
+          System.err.println("错误时间: " + new java.util.Date());
+          System.err.println("错误类型: " + error.getClass().getName());
+          System.err.println("错误信息: " + error.getMessage());
+          System.err.println("错误堆栈:");
+          error.printStackTrace();
         }
       }
     }
@@ -137,70 +177,126 @@ public class ChessTable extends JPanel {
    */
   public class MouseHandler extends MouseAdapter {
     public void mousePressed(MouseEvent event) {
+      long startTime = System.currentTimeMillis();
+      System.out.println("=== 鼠标点击事件开始 ===" + new java.util.Date());
+      System.out.println("线程ID: " + Thread.currentThread().getId() + ", 线程名称: " + Thread.currentThread().getName());
+      
+      try {
+        synchronized (chessTable) {
+          int x = event.getX();
+          int y = event.getY();
 
-      synchronized (chessTable) {
-        int x = event.getX();
-        int y = event.getY();
+          System.out.println("鼠标坐标: x=" + x + ", y=" + y);
+          System.out.println("游戏模式: " + (model == 1 ? "人机对战" : "网络对战"));
+          System.out.println("人机模式锁定状态: " + lock + ", 网络模式可落子状态: " + room.isCanplay());
 
-        if (x > 30 && x < 535 && y > 30 && y < 535) {
-          humanX = (x - 21) / 34;
-          humanY = (y - 21) / 34;
-          if (model == 1) {// 人机
-            if (paintItem(humanX, humanY)) {
-              room.backGame=true;
-              Moves++;
-              System.out.println("黑棋在这" + humanX + "," + humanY);
-              System.out.println("is here!");
-              mark[humanX][humanY] = 1;
-              lock = true;
-              repaint();
-              audioPlayer.run();
-              if(Moves==225)
-                room.pingju();
-              else if(chessimpl.compare(humanX,humanY,2)){
-                room.win();
-              }else
-              chessTable.notifyAll();
-            } else {
-              audioStopPlayer.run();
-            }
-          } else {
+          if (x > 30 && x < 535 && y > 30 && y < 535) {
+            humanX = (x - 21) / 34;
+            humanY = (y - 21) / 34;
+            
+            System.out.println("转换后坐标: humanX=" + humanX + ", humanY=" + humanY);
 
-            if(room.isCanplay()) {
-              if (paintItem(humanX, humanY)) {
-                room.backGame=true;
-                Moves++;
-                if (Moves == 225)
-                  room.pingju();
-                room.setCanplay(false);
-                System.out.println("kjdhasjdakdhads+==========" + ChessImpl.chess[0][0]);
-                ClientMovePieces msg = new ClientMovePieces(
-                    room.getRid(), room.isleft, ChessImpl.chess, false, humanX, humanY);
-                MyClient.getMyClient().sendMsg(msg);
-                room.getChessPanel().setMark(humanX, humanY);
-                room.repaint();
-                audioPlayer.run();
-                if(room.isleft) {
-                  if (chessimpl.compare(humanX, humanY, 2)) {//黑棋赢了，发送游戏结束报文
-                    ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
-                    MyClient.getMyClient().sendMsg(msg1);
+            if (humanX >= 0 && humanX < 15 && humanY >= 0 && humanY < 15) {
+              if (model == 1) {// 人机
+                System.out.println("人机模式: 检查落子条件 - lock=" + lock);
+                if (!lock) {
+                  System.out.println("人机模式: 尝试落子");
+                  if (paintItem(humanX, humanY)) {
+                    room.backGame = true;
+                    Moves++;
+                    System.out.println("人机模式: 落子成功! 位置(" + humanX + "," + humanY + "), 步数: " + Moves);
+                    mark[humanX][humanY] = 1;
+                    lock = true;
+                    System.out.println("人机模式: 设置锁定状态为 true");
+                    repaint();
+                    audioPlayer.run();
+                    
+                    if (Moves == 225) {
+                      System.out.println("人机模式: 平局");
+                      room.pingju();
+                    } else if (chessimpl.compare(humanX, humanY, 2)) {
+                      System.out.println("人机模式: 黑棋获胜");
+                      room.win();
+                    } else {
+                      System.out.println("人机模式: 通知AI线程");
+                      chessTable.notifyAll();
+                    }
+                  } else {
+                    System.out.println("人机模式: 落子失败 - 位置已被占用");
+                    audioStopPlayer.run();
                   }
-                }else{
-                  if (chessimpl.compare(humanX, humanY, 1)) {//白棋赢了
-                    ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
-                    MyClient.getMyClient().sendMsg(msg1);
+                } else {
+                  System.out.println("人机模式: 忽略点击 - 锁定状态为 true");
+                }
+              } else {// 网络对战
+                System.out.println("网络模式: 检查落子条件 - canplay=" + room.isCanplay());
+                if (room.isCanplay()) {
+                  System.out.println("网络模式: 尝试落子");
+                  if (paintItem(humanX, humanY)) {
+                    room.backGame = true;
+                    Moves++;
+                    System.out.println("网络模式: 落子成功! 位置(" + humanX + "," + humanY + "), 步数: " + Moves);
+                    
+                    if (Moves == 225) {
+                      System.out.println("网络模式: 平局");
+                      room.pingju();
+                    }
+                    
+                    room.setCanplay(false);
+                    System.out.println("网络模式: 设置可落子状态为 false");
+                    
+                    ClientMovePieces msg = new ClientMovePieces(
+                        room.getRid(), room.isleft, ChessImpl.chess, false, humanX, humanY);
+                    MyClient.getMyClient().sendMsg(msg);
+                    room.getChessPanel().setMark(humanX, humanY);
+                    room.repaint();
+                    audioPlayer.run();
+                    
+                    if (room.isleft) {
+                      if (chessimpl.compare(humanX, humanY, 2)) {
+                        System.out.println("网络模式: 黑棋获胜");
+                        ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
+                        MyClient.getMyClient().sendMsg(msg1);
+                      }
+                    } else {
+                      if (chessimpl.compare(humanX, humanY, 1)) {
+                        System.out.println("网络模式: 白棋获胜");
+                        ClientGameOver msg1 = new ClientGameOver(room.getRid(), room.isleft);
+                        MyClient.getMyClient().sendMsg(msg1);
+                      }
+                    }
+                  } else {
+                    System.out.println("网络模式: 落子失败 - 位置已被占用");
+                    audioStopPlayer.run();
                   }
+                } else {
+                  System.out.println("网络模式: 忽略点击 - 可落子状态为 false");
                 }
               }
-              else
-                audioStopPlayer.run();
+            } else {
+              System.out.println("忽略点击 - 坐标超出棋盘范围: (" + humanX + "," + humanY + ")");
             }
-
+          } else {
+            System.out.println("忽略点击 - 鼠标位置超出棋盘区域");
           }
-        } else {
-          System.out.println("请将棋子放进棋盘内");
         }
-        System.out.println("x:" + x + "y:" + y);
+      } catch (Exception e) {
+        System.err.println("=== 鼠标点击事件异常! ===");
+        System.err.println("异常时间: " + new java.util.Date());
+        System.err.println("异常类型: " + e.getClass().getName());
+        System.err.println("异常信息: " + e.getMessage());
+        System.err.println("异常堆栈:");
+        e.printStackTrace();
+      } catch (Error error) {
+        System.err.println("=== 严重错误! ===");
+        System.err.println("错误时间: " + new java.util.Date());
+        System.err.println("错误类型: " + error.getClass().getName());
+        System.err.println("错误信息: " + error.getMessage());
+        System.err.println("错误堆栈:");
+        error.printStackTrace();
+      } finally {
+        long endTime = System.currentTimeMillis();
+        System.out.println("=== 鼠标点击事件结束 ===" + new java.util.Date() + ", 耗时: " + (endTime - startTime) + "ms\n");
       }
     }
   }
@@ -211,32 +307,38 @@ public class ChessTable extends JPanel {
    * @author 林珊珊
    */
   boolean paintItem(int i, int j) {// 落子
-    boolean succeed = false;
-    if (i < 15 && j < 15) {
-      if (model == 1) {// 人机
-        if (!chessimpl.add(i, j, 2)) {
-          return false;// 棋子不能下在这个位置
-        }
-        return true;
-      } else {// 网络对战
-        if (room.isleft) {// 黑棋玩家
-          Moves++;
-          succeed = chessimpl.add(i, j, 2);
-
-
-        } else {// 白棋玩家
-          Moves++;
-          succeed = chessimpl.add(i, j, 1);
-
-
-        }
-        return succeed;
-        // System.out.println("未能明确棋子颜色");
-      }
-    } else {
-      System.out.println("棋子没添加成功");
+    System.out.println("paintItem调用 - i:" + i + ", j:" + j + ", 游戏模式:" + (model == 1 ? "人机" : "网络"));
+    
+    if (i < 0 || i >= 15 || j < 0 || j >= 15) {
+      System.out.println("paintItem失败 - 坐标超出范围");
+      return false;
     }
-    return false;
+    
+    boolean succeed = false;
+    if (model == 1) {// 人机
+      succeed = chessimpl.add(i, j, 2);
+      System.out.println("人机模式落子尝试 - 结果:" + succeed);
+      return succeed;
+    } else {// 网络对战
+      if (room.isleft) {// 黑棋玩家
+        succeed = chessimpl.add(i, j, 2);
+        if (succeed) {
+          Moves++;
+          System.out.println("网络模式黑棋落子成功 - Moves:" + Moves);
+        } else {
+          System.out.println("网络模式黑棋落子失败");
+        }
+      } else {// 白棋玩家
+        succeed = chessimpl.add(i, j, 1);
+        if (succeed) {
+          Moves++;
+          System.out.println("网络模式白棋落子成功 - Moves:" + Moves);
+        } else {
+          System.out.println("网络模式白棋落子失败");
+        }
+      }
+      return succeed;
+    }
   }
 
   /**

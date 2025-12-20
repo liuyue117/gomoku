@@ -31,8 +31,8 @@ public class Room extends JFrame {
   private int rid;// 房间编号
   private User leftPlayer;// 房间内左边玩家
   private User rightPlayer;// 房间内右边玩家
-  private static boolean canplay = false;
-  private static boolean beforeRegret = false;
+  private boolean canplay = false;
+  private boolean beforeRegret = false;
   public boolean visible = false;
   JPanel gamer1 = new JPanel();
   JLabel jLabellll = new JLabel();
